@@ -18,9 +18,16 @@ class LeftSidebar(ctk.CTkFrame):
     - Usage instructions
     """
 
-    def __init__(self, master, on_open_callback: Callable[[], None], **kwargs):
+    def __init__(
+        self,
+        master,
+        on_open_callback: Callable[[], None],
+        on_ratio_callback: Callable[[str], None],
+        **kwargs
+    ):
         super().__init__(master, **kwargs)
         self._on_open = on_open_callback
+        self._on_ratio = on_ratio_callback
         self._build_ui()
 
     # ------------------------------------------------------------------
@@ -28,7 +35,7 @@ class LeftSidebar(ctk.CTkFrame):
     # ------------------------------------------------------------------
 
     def _build_ui(self):
-        self.grid_rowconfigure(7, weight=1)   # push instructions to bottom
+        self.grid_rowconfigure(8, weight=1)   # push instructions to bottom
         self.grid_columnconfigure(0, weight=1)
 
         # --- Logo / title ---
@@ -118,6 +125,31 @@ class LeftSidebar(ctk.CTkFrame):
         )
         self._lbl_md5.grid(row=1, column=0, sticky="w", padx=12, pady=(0, 10))
 
+        # --- Crop Settings card ---
+        settings_card = ctk.CTkFrame(self, corner_radius=10, fg_color="#16213e")
+        settings_card.grid(row=5, column=0, sticky="ew", padx=16, pady=(0, 8))
+        settings_card.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(
+            settings_card,
+            text="CROP SETTINGS",
+            font=("Segoe UI", 10, "bold"),
+            text_color="#4fc3f7",
+        ).grid(row=0, column=0, sticky="w", padx=12, pady=(10, 4))
+        
+        self._ratio_var = ctk.StringVar(value="Dynamic")
+        self._ratio_menu = ctk.CTkOptionMenu(
+            settings_card,
+            values=["Dynamic", "1:1", "3:2", "4:3", "16:9", "2:3", "3:4", "9:16"],
+            variable=self._ratio_var,
+            command=self._on_ratio,
+            font=("Segoe UI", 12),
+            fg_color="#2a2a4a",
+            button_color="#3a3a5a",
+            button_hover_color="#4a4a6a",
+        )
+        self._ratio_menu.grid(row=1, column=0, sticky="ew", padx=12, pady=(0, 12))
+
         # --- Instructions ---
         instructions = (
             "How to use:\n\n"
@@ -138,7 +170,7 @@ class LeftSidebar(ctk.CTkFrame):
             wraplength=190,
         )
         self._lbl_instructions.grid(
-            row=7, column=0, sticky="sw", padx=16, pady=(0, 20)
+            row=8, column=0, sticky="sw", padx=16, pady=(0, 20)
         )
 
     # ------------------------------------------------------------------

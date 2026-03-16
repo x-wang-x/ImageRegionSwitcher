@@ -63,6 +63,7 @@ class ImageCropperApp(ctk.CTk):
         self._left = LeftSidebar(
             self,
             on_open_callback=self._handle_open,
+            on_ratio_callback=self._handle_ratio,
             fg_color="#12122a",
             corner_radius=0,
             width=self.SIDEBAR_W,
@@ -146,6 +147,19 @@ class ImageCropperApp(ctk.CTk):
             self._left.update_md5(md5)
         except Exception:
             self._left.update_md5("(error)")
+
+    def _handle_ratio(self, choice: str):
+        """Parse aspect ratio choice and update canvas mode."""
+        if choice == "Dynamic":
+            self._canvas_view.set_aspect_ratio(None)
+            return
+            
+        try:
+            w_str, h_str = choice.split(":")
+            ratio = float(w_str) / float(h_str)
+            self._canvas_view.set_aspect_ratio(ratio)
+        except Exception:
+            self._canvas_view.set_aspect_ratio(None)
 
     def _handle_selection(self, cx1: int, cy1: int, cx2: int, cy2: int):
         """Crop in canvas-space coords, update preview."""

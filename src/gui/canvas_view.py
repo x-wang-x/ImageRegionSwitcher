@@ -45,6 +45,9 @@ class CanvasView(ctk.CTkFrame):
         self._img_display_w: int = 0
         self._img_display_h: int = 0
 
+        # Fixed aspect ratio (width / height) or None for dynamic.
+        self._aspect_ratio: float | None = None
+
         self._build_ui()
 
     # ------------------------------------------------------------------
@@ -109,6 +112,14 @@ class CanvasView(ctk.CTkFrame):
         self._drag_start = None
         self._has_selection = False
 
+    def set_aspect_ratio(self, ratio: float | None):
+        """
+        Enforce a fixed aspect ratio (width / height) for selections.
+        Pass None for free-form (dynamic) selection.
+        """
+        self._aspect_ratio = ratio
+        self.clear_selection()
+
     # ------------------------------------------------------------------
     # Private helpers
     # ------------------------------------------------------------------
@@ -133,16 +144,85 @@ class CanvasView(ctk.CTkFrame):
     # ------------------------------------------------------------------
 
     def _on_mouse_press(self, event: tk.Event):
+        # Check if click is inside an existing selection to drag it instead
+        if self._has_selection:
+            coords = self.canvas.coords(self.RECT_TAG)
+            if coords and len(coords) == 4:
+                x0, y0, x1, y1 = coords
+                if x0 <= event.x <= x1 and y0 <= event.y <= y1:
+                    self._move_mode = True
+                    self._move_start = (event.x, event.y)
+                    self._move_rect_start = (x0, y0, x1, y1)
+                    return
+
+        self._move_mode = False
         self.clear_selection()
         self._drag_start = (event.x, event.y)
 
     def _on_mouse_drag(self, event: tk.Event):
+        if getattr(self, "_move_mode", False):
+            mx_start, my_start = self._move_start
+            rx0, ry0, rx1, ry1 = self._move_rect_start
+
+            dx = event.x - mx_start
+            dy = event.y - my_start
+
+            # Image bounds
+            min_x = self._img_offset_x
+            max_x = self._img_offset_x + self._img_display_w
+            min_y = self._img_offset_y
+            max_y = self._img_offset_y + self._img_display_h
+
+            # Clamp dx
+            if rx0 + dx < min_x:
+                dx = min_x - rx0
+            elif rx1 + dx > max_x:
+                dx = max_x - rx1
+
+            # Clamp dy
+            if ry0 + dy < min_y:
+                dy = min_y - ry0
+            elif ry1 + dy > max_y:
+                dy = max_y - ry1
+
+            nx0 = rx0 + dx
+            ny0 = ry0 + dy
+            nx1 = rx1 + dx
+            ny1 = ry1 + dy
+
+            self.canvas.coords(self.RECT_TAG, nx0, ny0, nx1, ny1)
+            return
+
         if self._drag_start is None:
             return
         x0, y0 = self._drag_start
+        x1, y1 = event.x, event.y
+
+        # Apply aspect ratio constraint if set
+        if self._aspect_ratio is not None:
+            dx = x1 - x0
+            dy = y1 - y0
+            if dx != 0 and dy != 0:
+                # Decide which axis is the "dominant" drag axis.
+                # We do this by comparing the drag ratio to the target ratio.
+                drag_ratio = abs(dx) / abs(dy)
+                if drag_ratio > self._aspect_ratio:
+                    # Mouse moved more horizontally -> adjust vertical (y)
+                    target_dy = abs(dx) / self._aspect_ratio
+                    y1 = y0 + (target_dy if dy > 0 else -target_dy)
+                else:
+                    # Mouse moved more vertically -> adjust horizontal (x)
+                    target_dx = abs(dy) * self._aspect_ratio
+                    x1 = x0 + (target_dx if dx > 0 else -target_dx)
+            
+            # Store the constrained coordinates for the release event
+            self._last_drag_end = (x1, y1)
+        else:
+            self._last_drag_end = (event.x, event.y)
+
         self.canvas.delete(self.RECT_TAG)
         self.canvas.create_rectangle(
-            x0, y0, event.x, event.y,
+            x0, y0, x1, y1,
             outline=self.SELECT_COLOR,
             width=2,
             dash=self.SELECT_DASH,
@@ -150,10 +230,19 @@ class CanvasView(ctk.CTkFrame):
         )
 
     def _on_mouse_release(self, event: tk.Event):
-        if self._drag_start is None:
-            return
-        x0, y0 = self._drag_start
-        x1, y1 = event.x, event.y
+        if getattr(self, "_move_mode", False):
+            coords = self.canvas.coords(self.RECT_TAG)
+            if not coords or len(coords) != 4:
+                return
+            x0, y0, x1, y1 = coords
+            self._move_mode = False
+        else:
+            if self._drag_start is None:
+                return
+            x0, y0 = self._drag_start
+            
+            # Use the constrained drag end from _on_mouse_drag if available
+            x1, y1 = getattr(self, "_last_drag_end", (event.x, event.y))
 
         # Ignore trivially small selections (< 4 px)
         if abs(x1 - x0) < 4 or abs(y1 - y0) < 4:

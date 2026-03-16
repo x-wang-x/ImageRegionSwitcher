@@ -34,6 +34,7 @@ class ImageCropperApp(ctk.CTk):
         self._processor = ImageProcessor()
         self._checksum = ImageChecksum()
         self._current_crop = None   # stores the last cropped PIL image
+        self._current_crop_coords = None  # (x1, y1, x2, y2) of the original image
 
         self._configure_window()
         self._build_layout()
@@ -121,6 +122,7 @@ class ImageCropperApp(ctk.CTk):
 
         # Reset state
         self._current_crop = None
+        self._current_crop_coords = None
         self._right.clear()
         self._canvas_view.clear_selection()
         self._left.update_md5("")          # clear stale hash
@@ -166,6 +168,10 @@ class ImageCropperApp(ctk.CTk):
         oy1 = int(min(cy1, cy2) * self._processor.scale_y)
         ox2 = int(max(cx1, cx2) * self._processor.scale_x)
         oy2 = int(max(cy1, cy2) * self._processor.scale_y)
+        
+        # Store for metadata saving
+        self._current_crop_coords = (ox1, oy1, ox2, oy2)
+        
         self._right.update_preview(cropped, (ox1, oy1, ox2, oy2))
 
     def _handle_save(self):
@@ -187,7 +193,13 @@ class ImageCropperApp(ctk.CTk):
             return
 
         try:
-            self._processor.save(self._current_crop, path)
+            md5 = self._checksum.value
+            self._processor.save(
+                self._current_crop,
+                path,
+                md5=md5,
+                region=self._current_crop_coords
+            )
             messagebox.showinfo("Saved", f"Crop saved to:\n{path}")
         except Exception as exc:
             messagebox.showerror("Save Error", f"Could not save file:\n{exc}")

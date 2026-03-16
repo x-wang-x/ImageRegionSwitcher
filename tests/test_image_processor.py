@@ -88,20 +88,28 @@ class TestImageProcessor:
         processor.get_display_image(200, 150)
         crop = processor.crop(0, 0, 50, 50)
         out = tmp_path / "out.png"
-        processor.save(crop, str(out))
+        processor.save(crop, str(out), md5="dummy123", region=(0, 0, 50, 50))
         assert out.exists()
         reopened = Image.open(str(out))
         assert reopened.format == "PNG"
+        assert reopened.text["md5"] == "dummy123"
+        assert reopened.text["region"] == "{0,0,50,50}"
 
     def test_save_jpeg(self, processor, sample_image_path, tmp_path):
         processor.load(sample_image_path)
         processor.get_display_image(200, 150)
         crop = processor.crop(0, 0, 50, 50)
         out = tmp_path / "out.jpg"
-        processor.save(crop, str(out))
+        processor.save(crop, str(out), md5="dummy123", region=(0, 0, 50, 50))
         assert out.exists()
         reopened = Image.open(str(out))
         assert reopened.format == "JPEG"
+        exif = reopened.getexif()
+        assert 0x9286 in exif
+        import json
+        metadata = json.loads(exif[0x9286])
+        assert metadata["md5"] == "dummy123"
+        assert metadata["region"] == "{0,0,50,50}"
 
     def test_load_then_reload(self, processor, sample_image_path):
         processor.load(sample_image_path)

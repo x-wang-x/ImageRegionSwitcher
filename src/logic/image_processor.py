@@ -5,6 +5,8 @@ Pure Pillow image logic — no UI dependencies.
 
 from pathlib import Path
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
+import json
 
 
 class ImageProcessor:
@@ -92,15 +94,47 @@ class ImageProcessor:
 
         return self._original.crop((ox1, oy1, ox2, oy2))
 
-    def save(self, image: Image.Image, path: str) -> None:
-        """Save *image* to *path*, inferring the format from the extension."""
+    def save(
+        self,
+        image: Image.Image,
+        path: str,
+        md5: str = "",
+        region: tuple[int, int, int, int] | None = None
+    ) -> None:
+        """Save *image* to *path*, embedding md5 and coordinates as metadata."""
         dest = Path(path)
         fmt = dest.suffix.lstrip(".").upper()
         if fmt == "JPG":
             fmt = "JPEG"
 
+        kwargs = {}
+
+        # Format metadata
+        if md5 or region:
+            if fmt == "PNG":
+                png_info = PngInfo()
+                if md5:
+                    png_info.add_text("md5", md5)
+                if region:
+                    x, y, x2, y2 = region
+                    w, h = x2 - x, y2 - y
+                    png_info.add_text("region", f"{{{x},{y},{w},{h}}}")
+                kwargs["pnginfo"] = png_info
+            elif fmt in ("JPEG", "BMP"):
+                exif = image.getexif()
+                comment_data = {}
+                if md5:
+                    comment_data["md5"] = md5
+                if region:
+                    x, y, x2, y2 = region
+                    w, h = x2 - x, y2 - y
+                    comment_data["region"] = f"{{{x},{y},{w},{h}}}"
+                # 0x9286 is 'UserComment' in Exif
+                exif[0x9286] = json.dumps(comment_data)
+                kwargs["exif"] = exif
+
         # JPEG does not support transparency — convert first
         if fmt == "JPEG" and image.mode in ("RGBA", "P"):
             image = image.convert("RGB")
 
-        image.save(dest, format=fmt)
+        image.save(dest, format=fmt, **kwargs)
